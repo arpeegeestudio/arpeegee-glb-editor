@@ -6,21 +6,19 @@ Inspect an animated glTF scene, change a material on one part of a model, and ex
 
 ![Scout in the 3D viewport with its shell selected, local transforms on the right and the Hover animation paused halfway through](docs/images/viewport.png)
 
-## Arpeegee vs. glTF viewers and Blender
+## Arpeegee vs. glTF viewers
 
 **Arpeegee works best when you already have a GLB and need to change it before shipping.** For example, you can open a character, swap the material on its jacket, check the result during a walk cycle and export a compressed copy without leaving the browser.
 
-| Task | Typical glTF viewer | Arpeegee | Blender |
-| --- | --- | --- | --- |
-| Review an asset | Quickly check appearance and playback | Inspect the same scene in Three.js using WebGPU or WebGL 2 and edit what you see | Import into a desktop workspace for detailed inspection |
-| Assemble a scene | Usually focused on previewing one asset | Drop in multiple GLBs, reposition objects and export them together | Build scenes, model geometry and edit UVs |
-| Change a surface | Often limited to display settings or existing variants | Replace one material slot, preview procedural masks and bake changed maps | Build complex shaders and bake textures for glTF export |
-| Work with animation | Play imported clips | Scrub, loop or ping-pong clips while adjusting materials and placement | Rig characters, edit keyframes and create new clips |
-| Prepare a web asset | Export and optimization tools vary | Check scene statistics and choose KTX2 texture compression and Draco geometry compression in one export | Configure glTF export and use additional tools as needed for texture compression |
+| Task | Typical glTF viewer | Arpeegee |
+| --- | --- | --- |
+| Review an asset | Quickly check appearance and playback | Inspect the same scene in Three.js using WebGPU or WebGL 2 and edit what you see |
+| Assemble a scene | Usually focused on previewing one asset | Drop in multiple GLBs, reposition objects and export them together |
+| Change a surface | Often limited to display settings or existing variants | Replace one material slot, preview procedural masks and bake changed maps |
+| Work with animation | Play imported clips | Scrub, loop or ping-pong clips while adjusting materials and placement |
+| Prepare a web asset | Export and optimization tools vary | Check scene statistics and choose KTX2 texture compression and Draco geometry compression in one export |
 
-Choose a **viewer** for a quick visual check. Choose **Arpeegee** for browser-based edits with familiar Blender controls such as **G**, **R**, **S** and **Shift+A**. Choose **Blender** for sculpting, retopology, UV unwrapping, rigging, simulation or final rendering.
-
-Viewer capabilities vary. For reference, see [Three.js glTF Viewer](https://github.com/donmccurdy/three-gltf-viewer) and [Blender’s glTF import and export guide](https://docs.blender.org/manual/en/5.2/addons/scene_gltf2.html).
+Viewer capabilities vary. This comparison uses preview tools such as [Three.js glTF Viewer](https://github.com/donmccurdy/three-gltf-viewer) as a reference.
 
 ## Ideal use cases
 
