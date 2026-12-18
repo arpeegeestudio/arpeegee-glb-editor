@@ -6,6 +6,32 @@ Inspect an animated glTF scene, change a material on one part of a model, and ex
 
 ![Scout in the 3D viewport with its shell selected, local transforms on the right and the Hover animation paused halfway through](docs/images/viewport.png)
 
+## Arpeegee vs. glTF viewers and Blender
+
+**Arpeegee works best when you already have a GLB and need to change it before shipping.** For example, you can open a character, swap the material on its jacket, check the result during a walk cycle and export a compressed copy without leaving the browser.
+
+| Task | Typical glTF viewer | Arpeegee | Blender |
+| --- | --- | --- | --- |
+| Review an asset | Quickly check appearance and playback | Inspect the same scene in Three.js using WebGPU or WebGL 2 and edit what you see | Import into a desktop workspace for detailed inspection |
+| Assemble a scene | Usually focused on previewing one asset | Drop in multiple GLBs, reposition objects and export them together | Build scenes, model geometry and edit UVs |
+| Change a surface | Often limited to display settings or existing variants | Replace one material slot, preview procedural masks and bake changed maps | Build complex shaders and bake textures for glTF export |
+| Work with animation | Play imported clips | Scrub, loop or ping-pong clips while adjusting materials and placement | Rig characters, edit keyframes and create new clips |
+| Prepare a web asset | Export and optimization tools vary | Check scene statistics and choose KTX2 texture compression and Draco geometry compression in one export | Configure glTF export and use additional tools as needed for texture compression |
+
+Choose a **viewer** for a quick visual check. Choose **Arpeegee** for browser-based edits with familiar Blender controls such as **G**, **R**, **S** and **Shift+A**. Choose **Blender** for sculpting, retopology, UV unwrapping, rigging, simulation or final rendering.
+
+Viewer capabilities vary. For reference, see [Three.js glTF Viewer](https://github.com/donmccurdy/three-gltf-viewer) and [Blender’s glTF import and export guide](https://docs.blender.org/manual/en/5.2/addons/scene_gltf2.html).
+
+## Ideal use cases
+
+- **Game developers** can combine downloaded props, check their relative scale and export a scene for an engine.
+- **Three.js and WebGPU developers** can inspect materials and cameras in a browser before integrating a model into an app.
+- **Technical artists** can inspect packed texture channels, remap masks and compare compressed exports against the original.
+- **Designers** can create colour and finish variations while keeping shared materials on other parts intact.
+- **E-commerce teams** can preview product finishes and prepare lightweight GLBs for a web configurator.
+- **Creators working with AI-generated models** can remove unwanted objects, adjust scale and replace materials before sharing an asset.
+- **Animators and reviewers** can scrub imported clips, check transitions at loop boundaries and inspect a moving character from different angles.
+
 ## Try it with Scout
 
 1. Download the [animated sample](examples/Scout.glb) and drop it into the editor. Click the grip above the timeline to reveal playback controls. Press **Space** to pause.
