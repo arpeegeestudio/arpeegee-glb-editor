@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<script>
+  // Capture native file drops even while Three.js is still downloading.
+  const viewerDrop = window.viewerDrop = { pending: null }
+  const capture = { capture: true, passive: false }
+  function accept(event) {
+    if (!event.dataTransfer?.types.includes('Files')) return
+    event.preventDefault()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+    document.body?.classList.add('over')
+  }
+  window.addEventListener('dragenter', accept, capture)
+  window.addEventListener('dragover', accept, capture)
+  window.addEventListener('dragleave', e => {
+    if (!e.relatedTarget) document.body?.classList.remove('over')
+  }, true)
+  window.addEventListener('drop', event => {
+    if (!event.dataTransfer?.types.includes('Files')) return
+    event.preventDefault()
+    event.stopPropagation()
+    document.body?.classList.remove('over')
+    const files = Array.from(event.dataTransfer?.files || [])
+    if (!files.length) return
+    if (viewerDrop.load) viewerDrop.load(files)
+    else viewerDrop.pending = files
+  }, capture)
+  function loadError() {
+    document.getElementById('status').textContent = 'Could not start the viewer. Run Ouvrir.command.'
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    const picker=document.getElementById('files')
+    document.getElementById('open').onclick=()=>picker.click()
+    picker.onchange=()=>{
+      const files=Array.from(picker.files)
+      picker.value=''
+      if(viewerDrop.load)viewerDrop.load(files)
+      else viewerDrop.pending=files
+    }
+    if (location.protocol !== 'file:') return
+    const script = document.createElement('script')
+    script.src = location.pathname.endsWith('/dist/index.html') ? './viewer.js' : './dist/viewer.js'
+    script.onerror = loadError
+    document.head.append(script)
+  })
+</script><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><meta name="description" content="View animated GLBs, edit PBR material graphs and export compressed glTF scenes in your browser."><title>Arpeegee - GLB Editor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#191b20;color:#e3e5e9;font:13px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;display:flex;height:100dvh;overflow:hidden;user-select:none;--gold:#ffaf52;--line:#393c42}
+aside{width:clamp(220px,21vw,320px);background:#202227;display:flex;flex-direction:column;border-right:1px solid #111}
+header,.bar,.row,footer,nav{display:flex;align-items:center;gap:6px}
+header{padding:14px;border-bottom:1px solid var(--line);justify-content:space-between}
+strong{font-size:14px}small,#api,#view,#hint,#clock{color:#afb5c1;font-size:12px}
+button,select{background:transparent;color:inherit;border:0;border-radius:6px;font:inherit;cursor:pointer;height:30px;padding:0 9px;display:inline-flex;align-items:center;gap:6px;justify-content:center;white-space:nowrap}
+select{background:#32353b;max-width:145px}button:hover,.row:hover{background:#ffffff12}button.on,.row.sel{color:var(--gold);background:#ffaf5220}
+button:disabled{opacity:.35}svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#open{background:#e8eaf0;color:#181a20;font-weight:600}#tree{flex:1;overflow:auto;padding:5px 0}
+.row{height:30px;gap:1px;cursor:pointer;padding-right:6px}.row button{width:24px;padding:0;flex:none}.row span{flex:1;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;margin-left:5px}
+.row.folder{font-weight:600;background-color:#ffffff07;margin-top:3px}.folder.sel{background-color:#ffaf5220}.row.dim{opacity:.5}.row.target{box-shadow:inset 0 2px var(--gold)}
+aside small{padding:16px 14px 6px;letter-spacing:1px;font-weight:600;font-size:10px}aside p{padding:0 14px;color:#979eaa;line-height:1.6}
+main{position:relative;flex:1;min-width:0}canvas{width:100%;height:100%;display:block;touch-action:none;outline:none}
+nav,footer,#help,#status{position:absolute;background:#202227f5;border:1px solid #45474d;box-shadow:0 4px 18px #0003;border-radius:10px;padding:5px}
+nav{top:12px;left:12px;gap:2px}#right{left:auto;right:12px}#view{margin-left:7px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#empty{position:absolute;top:44%;width:100%;text-align:center;pointer-events:none;text-shadow:0 2px 6px #000}
+h1{font-size:23px;margin:6px;font-weight:500;letter-spacing:-.6px}
+footer{bottom:28px;left:50%;transform:translateX(-50%);flex-direction:column;width:min(640px,96%);padding:10px 14px;gap:0}
+.bar{width:100%;justify-content:center;flex-wrap:wrap}.bar button{padding:0 6px}
+#time{width:100%;accent-color:var(--gold);cursor:ew-resize;margin:0}#clock{font-variant-numeric:tabular-nums;white-space:nowrap}
+#hint{position:absolute;bottom:5px;left:0;width:100%;text-align:center;pointer-events:none}
+#help{right:12px;top:60px;padding:16px;line-height:2}#status{top:72px;left:50%;transform:translateX(-50%);padding:10px;overflow-wrap:anywhere}
+body.over:after{content:'Add to scene';position:fixed;inset:8px;border:2px dashed var(--gold);background:#17191ed9;display:grid;place-items:center;pointer-events:none;font-size:24px}
+[hidden],#status:empty{display:none!important}
+@media(max-width:940px){.tool span,#api,#view{display:none}aside{width:205px}}
+
+aside:first-child header{padding:10px 8px;gap:2px}
+#export{width:100%;margin-top:auto;flex:none;height:40px;font-size:15px;font-weight:600;background:var(--gold);color:#241b13}
+#export:hover:enabled{background:#ffc37c}
+#exportOptions label:last-of-type{margin-bottom:8px}
+#inspector{width:clamp(245px,22vw,310px);border-left:1px solid #111;border-right:0}
+#inspector header{padding:10px}
+#inspector header button{flex:1}
+#fields{overflow:auto;padding:14px;min-height:0}
+#fields h2{font-size:14px;overflow-wrap:anywhere;margin:0 0 4px}
+#fields p{margin:4px 0 10px;padding:0;font-size:12px;overflow-wrap:anywhere}
+#fields h3{margin:16px 0 9px;border-top:1px solid var(--line);padding-top:14px;color:#b8bfca;letter-spacing:1px;font-size:10px;text-transform:uppercase}
+#fields label{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:7px 0;font-size:12px}
+#fields input,#fields select{font:inherit;min-width:0;background:#303339;border:1px solid #42454c;color:inherit;padding:5px;border-radius:5px;width:51%;height:28px;accent-color:var(--gold)}
+#fields input:focus{outline:1px solid var(--gold)}
+#fields input[type=color]{padding:1px;cursor:pointer}
+#fields input[type=checkbox]{width:15px;height:15px}
+#fields select{width:100%;max-width:none}
+#fields .xyz{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#fields .xyz label{gap:3px;font-size:11px;margin:4px 0 9px}
+.xyz label:nth-child(1){color:#fa9091}.xyz label:nth-child(2){color:#97ce88}.xyz label:nth-child(3){color:#88b9ff}
+#fields .xyz input{width:100%;color:#e3e5e9;appearance:textfield}
+.xyz input::-webkit-inner-spin-button{appearance:none}
+#fields button{background:#383c44;width:100%;margin:5px 0}
+@media(max-width:1090px){.tool span,#view{display:none}aside:first-child{width:205px}}
+@media(max-width:810px){#inspector{position:absolute;right:0;top:58px;bottom:115px;box-shadow:-4px 3px 15px #0004}#inspector:has(.empty){display:none}}
+main{display:flex;flex-direction:column}
+#stage{position:relative;flex:1;min-height:0}
+#stage canvas{height:100%}
+.search,#fields .search{font:inherit;height:29px;color:#e3e5e9;border:1px solid #444850;background:#17191e;border-radius:6px;padding:4px 8px;outline:none}
+.search:focus,#fields .search:focus{border-color:var(--gold)}
+#treeSearch{margin:4px 10px 6px}
+#clipSearch{width:109px}
+#fields .search{width:100%;margin-bottom:6px}
+#fields .actions{display:flex;gap:4px}
+#fields .actions button{font-size:12px;padding:0 6px}
+#fields .actions button:last-child,#useNode{color:var(--gold)}
+#nodes{background:#1b1d22;border-top:1px solid #464950}
+summary{padding:9px 13px;font-weight:600;cursor:pointer}
+summary::marker{color:var(--gold)}
+#nodeBar{display:flex;gap:6px;align-items:center;padding:0 10px 6px;font-size:12px}
+#nodeBar button{background:#33363c;height:26px}
+#nodeHint{color:#b0b6c0;font-size:11px}
+#workspace{overflow:auto;height:clamp(150px,33vh,340px);background:radial-gradient(#393b42 1px, transparent 1px) 0 0/14px 14px #15171b}
+#graph{position:relative;min-width:256px;min-height:100%;display:grid;place-items:start center;padding:12px}
+.block{width:242px;background:#292c32;border:1px solid #53575e;border-radius:8px;box-shadow:0 4px 12px #0005;font-size:12px;padding-bottom:5px}
+.block b{display:block;padding:7px 10px;background:#31564d;border-radius:7px 7px 0 0;cursor:grab;touch-action:none}
+.block label{display:flex;height:30px;align-items:center;gap:6px;position:relative;padding:0 10px}
+.block label::before{content:'';position:absolute;left:-5px;width:9px;height:9px;background:var(--port);border-radius:50%;border:1px solid #17191e}
+.block label span{flex:1}
+.block input{color:#eee;background:#191c20;border:1px solid #464a52;border-radius:4px;font:inherit;width:61px;height:23px;padding:1px 3px;min-width:0}
+.block input[type=color]{cursor:pointer;padding:0;width:54px}
+.block input[type=color]:last-child{width:121px}
+#graph p{padding:10px;margin:0;color:#abb3c0}
+#stage #hint{bottom:4px}
+@media(max-height:650px){#workspace{height:145px}}
+#fields .materialTree{position:relative;max-height:154px;overflow:auto;background:#181a1f;border:1px solid #383b43;border-radius:6px;padding:3px}
+.matRow{display:flex;align-items:center;gap:6px;height:28px;cursor:pointer;border-radius:4px;padding-right:6px}
+.matRow.sel{background:#ffaf5222;color:var(--gold)}
+.matRow:hover{background:#ffffff16}
+.matRow span,.matUser{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.matRow span{flex:1}
+.matRow i{border-radius:50%;width:14px;height:14px;box-shadow:inset -3px -4px 5px #0006}
+.matRow em,.block em,.matUser{font:11px system-ui;color:#a6adb9}
+.matUser{padding:3px 4px 3px 30px}
+#fields .matRow button{width:18px;height:24px;padding:0;margin:0;background:transparent}
+#fields button.removeMat{margin:0 0 3px;background:#412e30;color:#ffbdb8;height:24px;font-size:12px}
+#nodeBar{flex-wrap:wrap;gap:4px}
+#nodeBar button{font-size:11px;padding:0 6px}
+#nodeHint:empty{display:none}
+#graph{display:block;padding:0}
+#graph svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;stroke-width:2}
+.block{position:absolute}
+.block label::before{display:none}
+.block label input[type=color]:nth-last-child(2){width:100px}
+.block.source{width:159px}
+.source b{background:#6a4631}
+.source.uv b{background:#394974}
+.source.noise b{background:#654579}
+.source.colour b{background:#774358}
+.source label span{text-align:right;color:#a4baff}
+.source select,.source .browse{font-size:11px;width:calc(100% - 14px);margin:5px 7px 0;height:24px;background:#191c20}
+.block .socket{position:absolute;top:50%;transform:translateY(-50%);width:13px;height:13px;background:#f4bb64;border:1px solid #18191c;padding:0;border-radius:50%;cursor:crosshair;touch-action:none}
+.block .input{left:-7px}
+.block .output{right:-7px;top:15px}
+.block .socket.armed,.block .socket:hover{outline:2px solid white}
+.block .source .input,.source .input,.uv .output{background:#9bafff}
+.block .del{position:absolute;top:3px;right:11px;padding:0 4px;height:22px;font-size:16px}
+#workspace{resize:none;max-height:var(--room,65vh);min-height:110px}
+#nodeBar [data-add=blend]{color:var(--gold)}
+.block.mix,.block.ramp{width:181px}
+.mix b{background:#386171}.ramp b{background:#655779}
+.block .gradient{height:13px;border-radius:4px;margin:6px 9px 2px}
+.block input[type=range]{width:75px;padding:0;accent-color:var(--gold)}
+.block small{padding:0;font:10px monospace;color:#c4c6cc}
+.block.mix label,.block.ramp label{justify-content:space-between;height:27px}
+.block.mix .input,.block.ramp .input{background:#f4bb64}
+.block.mix input[type=color],.block.ramp input[type=color]{width:101px}
+.block input:disabled{opacity:.42}
+#leftSpace{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,4fr) minmax(180px,1fr);flex:1;min-height:0}
+#objects{display:flex;flex-direction:column;min-height:0}
+#exportOptions{display:flex;flex-direction:column;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:#1b1d22;padding:10px 12px;overflow:auto}
+#exportOptions small{display:block;padding:0 0 7px}
+#exportOptions label{display:flex;align-items:center;gap:7px;min-height:28px;font-size:12px;cursor:pointer}
+#exportOptions input{accent-color:var(--gold);margin:0}
+#resolution{height:24px;padding:0 4px;margin-left:auto}
+#resolution:disabled{opacity:.4}
+#workspace{overflow:hidden;touch-action:none;outline:none}
+#graph{transform-origin:top left}
+#frameNodes{color:#c3d3ee}
+aside:first-child header:first-child{gap:7px}
+#open{flex:1}
+#nodes{position:relative;flex:none}
+#nodeGrip{position:absolute;z-index:4;top:0;left:50%;transform:translate(-50%,-50%);width:64px;height:17px;padding:0;cursor:ns-resize;touch-action:none;background:transparent}
+#nodeGrip:after{content:'';width:44px;height:4px;background:#9197a3;border:2px solid #22262b;border-radius:6px}
+#nodeGrip:is(:hover,:active,:focus-visible):after{background:var(--gold)}
+.edge{position:absolute;top:50%;transform:translateY(-50%);width:18px;height:37px;padding:0;z-index:3;background:#202227eb;border:1px solid #545860;color:#cdd2db}
+.edge:hover{color:var(--gold);background:#33363b}
+.edge:after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+#leftToggle{left:0;border-radius:0 6px 6px 0;border-left:none}
+#rightToggle{right:0;border-radius:6px 0 0 6px;border-right:none}
+#leftToggle[aria-expanded=true]:after,#rightToggle[aria-expanded=false]:after{transform:rotate(135deg)}
+#workspace{position:relative}
+#graph svg{overflow:visible}
+#nodeBox{position:absolute;pointer-events:none;z-index:8;background:#ffaf521c;border:1px dashed var(--gold)}
+.block.chosen{outline:2px solid var(--gold);outline-offset:1px}
+@media(max-width:810px){#inspector{z-index:4}body:has(#inspector:not([hidden]):not(:has(.empty))) #rightToggle{right:245px}}
+#workspace.moving,#workspace.moving *{cursor:move!important}
+#graph .hotWire{stroke:#fff;stroke-width:4;filter:drop-shadow(0 0 4px #ffae46)}
+.block .socket.rgb{right:-9px;color:#19191c;width:17px;height:17px;font-size:10px;font-weight:700}
+.socket.rgb.r{background:#ff8585;top:44px}
+.socket.rgb.g{background:#91d995;top:68px}
+.socket.rgb.b{background:#86b6ff;top:92px}
+.block.image select,.block.image .browse{width:calc(100% - 24px)}
+.block.image label{padding-right:17px}
+.ramp .gradient{position:relative;margin:9px 13px 15px;height:18px}
+.block button.rampHandle{position:absolute;top:12px;width:13px;height:16px;transform:translateX(-50%);border:2px solid white;box-shadow:0 0 0 1px #111;border-radius:6px 6px 3px 3px;padding:0;cursor:ew-resize;touch-action:none}
+.block button.rampHandle:is(:focus,:active,:hover){z-index:2;border-color:var(--gold)}
+.block.previewing{box-shadow:0 0 0 3px #68e4c1}
+#nodeBar #endPreview{color:#68e4c1}
+.block.transform .output{background:#9bafff}
+#wireStroke{position:fixed;inset:0;width:100%;height:100%;z-index:100;pointer-events:none;stroke:#ff8177;stroke-width:2;stroke-dasharray:5 4}
+#graph .selectedWire{stroke:#ffae46;stroke-width:4;filter:drop-shadow(0 0 3px #ffae46)}
+#graph .cutWire{stroke:#ff8177;stroke-width:4}
+#workspace[data-gesture=cut]{cursor:crosshair}
+#nodeMenu{position:fixed;z-index:150;width:min(224px,95vw);padding:6px;border:1px solid #52555c;border-radius:8px;background:#23252a;box-shadow:0 10px 24px #0009}
+#nodeMenu input{width:100%;padding:6px 9px;border:1px solid var(--gold);background:#15171b;border-radius:5px;color:inherit;outline:none}
+#nodeChoices{margin-top:5px;max-height:min(260px,70vh);overflow:auto;color:#aab1be}
+#nodeChoices button{display:block;width:100%;text-align:left;background:none;color:#eee;height:28px;padding:0 9px}
+#nodeChoices button[aria-selected=true]{color:var(--gold);background:#44362a}
+.block.detaching{outline:2px dashed #ffbf78;opacity:.82}
+.keyStrip{height:24px;display:flex;align-items:center;gap:14px;white-space:nowrap;overflow:hidden;padding:0 10px;color:#868b93;font-size:11px;background:#1a1d21;border-top:1px solid #34383f}
+.keyStrip span{flex:none}
+.keyStrip kbd{font:500 11px system-ui;color:#999ea6}
+#viewKeys{position:absolute;inset:auto 0 0;background:#171a1ed9;pointer-events:none}
+#stage:has(#hint:not(:empty)) #viewKeys{visibility:hidden}
+#stage{container-type:inline-size}
+#keyCast{position:absolute;bottom:34px;right:15px;pointer-events:none;z-index:3}
+#keyCast kbd{display:block;color:white;background:#16181ce8;box-shadow:0 2px 9px #0005;border:1px solid #70757c;border-radius:6px;padding:5px 11px;font:500 17px system-ui;animation:castFade 1.45s forwards}
+@keyframes castFade{0%,72%{opacity:1}100%{opacity:0}}
+@container (max-width:1020px){#stage:has(footer:not([hidden])) #keyCast{bottom:var(--timeline-clear,116px)}}
+#help{color:#a5a9b0;z-index:6;max-height:calc(100% - 72px);overflow:auto}
+#nodeGrip{position:relative;display:flex;align-items:center;justify-content:center;left:auto;top:auto;transform:none;width:100%;height:36px;list-style:none;border-radius:0;background:#1a1d21}
+#nodeGrip::-webkit-details-marker{display:none}
+#nodeGrip:after{width:62px;height:4px;border:none;background:#737984}
+#nodeBar{padding:5px 8px}
+#nodeFeedback{position:absolute;top:6px;right:9px;display:flex;align-items:center;gap:6px;z-index:3;pointer-events:none}
+#nodeFeedback button{pointer-events:auto;font-size:11px;color:#68e4c1;background:#202529}
+#nodeHint:not(:empty){border-radius:4px;background:#1b1d22db;padding:3px 6px}
+:is(#graph,#fields) input.scrub{appearance:textfield;cursor:ew-resize;touch-action:none;text-align:center;flex:1;min-width:42px;width:auto;background:linear-gradient(to right,#526c89 var(--level),#393e46 var(--level));border:1px solid #202328;border-radius:5px;color:#fff;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #111}
+:is(#graph,#fields) input.scrub::-webkit-inner-spin-button,:is(#graph,#fields) input.scrub::-webkit-outer-spin-button{appearance:none;margin:0}
+:is(#graph,#fields) input.scrub:hover{filter:brightness(1.18)}
+:is(#graph,#fields) input.scrub.sliding{border-color:var(--gold)}
+:is(#graph,#fields) input.scrub:focus{background:#181b20;cursor:text;outline:1px solid var(--gold)}
+#graph .block:not(.source) label:has(.scrub) input[type=color]{width:38px}
+#graph .block:not(.source) label:has(.scrub) span{flex:0 0 74px}
+#fields label:not(.xyz label):has(input.scrub){display:grid;grid-template-columns:37% minmax(0,1fr)}
+#fields label input.scrub{width:100%;min-width:0}
+#fields .xyz input.scrub{padding-inline:1px}
+#sceneStats{position:absolute;bottom:35px;left:13px;pointer-events:none;display:grid;gap:2px 14px;font-size:11px;line-height:15px;color:#a8adb5;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000,0 0 4px #000}
+#sceneStats span{display:flex;justify-content:space-between;gap:12px}
+#sceneStats b{font-weight:500;color:#d4d7dc}
+@container (max-width:980px){#stage:has(footer:not([hidden])) #sceneStats{bottom:var(--timeline-clear,116px);grid-template-columns:repeat(2,auto)}}
+@container (max-width:430px){#stage:has(footer:not([hidden])) #sceneStats{grid-template-columns:auto}}
+#timelineGrip{position:absolute;top:-9px;left:0;height:18px;width:100%;padding:0;background:none;cursor:ns-resize;touch-action:none}
+#timelineGrip:after{content:'';width:60px;height:4px;border-radius:4px;background:#848b96;box-shadow:0 0 0 1px #15181b88}
+#timelineGrip:is(:hover,:active,:focus-visible):after{background:var(--gold)}
+#playbackClip{width:100%;overflow:hidden;flex:none}
+#playback{padding-bottom:8px}
+#time{touch-action:none;flex:none}
+footer.folded{border-color:transparent;background:none;box-shadow:none}
+footer.folded #playbackClip{display:none}
+footer.folded #timelineGrip{opacity:0;transition:opacity .12s}
+footer.folded:hover #timelineGrip,footer.folded #timelineGrip:focus-visible{opacity:1}
+footer.folding #playbackClip{pointer-events:none}
+#nodeGrip>span{display:flex;align-items:center;gap:8px;position:absolute;left:13px;font-size:12px;color:#d0d5df;pointer-events:none}
+#nodeGrip svg{color:var(--gold);width:17px;height:17px}
+#nodeGrip{border-bottom:1px solid #34383f}
+#nodeFeedback{z-index:5;max-width:40%}
+#nodeHint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.colourPair{display:flex;align-items:center;gap:3px;min-width:0}
+#fields .colourPair{width:51%}
+#graph .colourPair{width:100px}
+#graph .block:not(.source) .colourPair{width:121px}
+#graph .block:not(.source) label:has(.scrub) .colourPair{width:89px}
+:is(#graph,#fields) .colourPair input.hex{width:62px;flex:none;font:11px ui-monospace,monospace;text-align:center;padding:1px;color:#e3e5e9;user-select:text}
+#fields .colourPair input.hex{width:70px;font-size:12px}
+:is(#graph,#fields) .colourPair input.hex[aria-invalid=true]{outline:1px solid #eb8177}
+:is(#graph,#fields) .colourPair input[type=color]{flex:1;min-width:0;width:0}
+#shaderDock{position:relative;flex:none;container-type:inline-size}
+#shaderPicker{position:absolute;top:6px;left:142px;z-index:10}
+#pickMaterial{height:25px;padding:0 8px;gap:7px;font-size:12px;background:#282c32;border:1px solid #424750;color:#cdd3dc}
+#pickMaterial span{max-width:clamp(72px,calc(50cqw - 230px),200px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pickMaterial:hover,#pickMaterial[aria-expanded=true]{background:#373d46}
+#shaderPicker i{flex:none;width:12px;height:12px;border-radius:50%;box-shadow:inset -3px -4px 5px #0006;display:block}
+#shaderMenu{position:absolute;top:calc(100% + 6px);left:0;background:#24272d;border:1px solid #535862;box-shadow:0 10px 24px #0007;border-radius:8px;padding:7px;width:min(270px,95cqw)}
+#shaderMenu.above{top:auto;bottom:calc(100% + 6px)}
+#shaderSearch{width:100%;height:28px;background:#16191d;padding:4px 7px;border-radius:5px;border:1px solid var(--gold);color:inherit;outline:none}
+#shaderOptions{overflow:auto;margin-top:5px;color:#aab1be;font-size:12px}
+#shaderOptions button{width:100%;justify-content:start;gap:9px;padding:0 7px;color:#dee1e6}
+#shaderOptions span,#nodeName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shaderOptions [aria-selected=true]{color:var(--gold)}
+#shaderOptions [aria-selected=true]:after{content:'✓';margin-left:auto}
+#shaderOptions .highlight{background:#ffffff12}
+#nodeName{position:absolute;left:13px;top:8px;max-width:85%;color:#e2e5eb;font:500 12px system-ui;pointer-events:none;text-shadow:0 1px 3px #000,0 0 5px #15171b}
+@container(max-width:640px){#nodeGrip:after{margin-left:148px}}
+@container(max-width:550px){#shaderMenu{left:-130px}#nodeGrip:after{margin-left:148px}#nodeFeedback{max-width:26%}}
+@container(max-width:440px){#nodeGrip:after{display:none}#nodeFeedback{display:none}#pickMaterial span{max-width:calc(100cqw - 210px)}}
+#shaderPicker{display:flex;align-items:center;gap:4px}
+#pickMaterial span{max-width:clamp(54px,calc(50cqw - 275px),190px)}
+#pinMaterial,#slotControl{height:25px;border-radius:5px;border:1px solid #424750;background:#282c32;color:#cdd3dc}
+#pinMaterial{width:27px;padding:0;justify-content:center}
+#pinMaterial svg{transform:rotate(35deg)}
+#pinMaterial[aria-pressed=true]{color:var(--gold);background:#403329;border-color:#805933}
+#pinMaterial[aria-pressed=true] svg{transform:none;fill:currentColor}
+#slotControl{position:absolute;top:6px;left:calc(50% + 46px);z-index:6;display:flex;align-items:center;padding:0 7px;gap:6px;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#slotControl:after{content:'▾';color:#abb2bd}
+#slotControl select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#slotControl:focus-within{outline:1px solid var(--gold)}
+#slotControl:has(:disabled){opacity:.5}
+#pinMaterial:hover,#slotControl:hover{background:#383d45}
+#nodeFeedback{max-width:calc(50% - 170px)}
+@container(max-width:680px){
+ #nodeGrip>span{font-size:0}
+ #shaderPicker{left:40px}
+ #shaderMenu{left:-30px}
+ #nodeGrip:after{margin-left:0}
+ #nodeFeedback{display:none}
+ #pickMaterial span{max-width:clamp(32px,calc(50cqw - 172px),148px)}
+}
+@container(max-width:410px){
+ #slotControl{left:auto;right:6px}
+ #pickMaterial span{max-width:calc(100cqw - 238px)}
+}
+.block.range{width:181px}
+.source.range b,.source.math b{background:#405776}
+.source.combine b,.source.separate b{background:#675634}
+.block.range label,.block.math label,.block.combine label{justify-content:space-between}
+.block.range input[type=checkbox],.block.math input[type=checkbox]{width:15px;height:15px;accent-color:var(--gold);cursor:pointer}
+.block.separate{min-height:110px}
+.block.separate label{margin-top:22px;padding-right:14px}
+#graph .separate .colourPair{width:93px}
+#graph .socket.ready{outline:2px solid #fff;outline-offset:2px;box-shadow:0 0 0 7px #60e7b666,0 0 16px #60e7b6;background:#8fffd4}
+#graph .socket.blocked{outline:2px solid #ff6e6e;outline-offset:2px}
+#graph path.lifted{visibility:hidden}
+#graph path.preview{stroke-width:2.5}
+</style></head>
+<body>
+<aside id="outliner"><header><button id="open">Import object</button><input id="files" type="file" multiple hidden></header>
+<small>OUTLINER</small><input type="search" class="search" id="treeSearch" aria-label="Search objects" placeholder="Search objects…"><div id="leftSpace"><div id="objects"><div id="tree"></div><p id="note">Import one or more GLBs to explore their objects.</p></div>
+<section id="exportOptions"><small>EXPORT OPTIONS</small>
+<label title="Bake new or changed channels only. Existing bakes keep their resolution."><input id="bake" type="checkbox" checked>Bake modified maps<select id="resolution" aria-label="Bake resolution"><option value="512">512</option><option value="1024" selected>1K</option><option value="2048">2K</option><option value="4096">4K</option></select></label>
+<label title="Encode embedded textures as KTX2 using Basis Universal"><input type="checkbox" id="ktx">KTX2 compression</label>
+<label title="Compress triangle geometry with Draco"><input type="checkbox" id="draco">Draco compression</label>
+<button id="export" disabled title="Download the scene as a GLB">Export ↓</button>
+</section></div><header><span id="api">Starting…</span><button id="helpBtn">Shortcuts ?</button></header></aside>
+<main><div id="stage"><canvas tabindex="0"></canvas>
+<button id="leftToggle" class="edge" aria-controls="outliner" aria-expanded="true"></button>
+<button id="rightToggle" class="edge" aria-controls="inspector" aria-expanded="true"></button>
+<nav id="tools"><button class="tool on" data-mode="translate" title="Move (G)">✥ <span>Move</span></button><button class="tool" data-mode="rotate" title="Rotate (R)">↻ <span>Rotate</span></button><button class="tool" data-mode="scale" title="Scale (S)">⤢ <span>Scale</span></button></nav>
+<nav id="right"><span id="view">Perspective</span><button id="exit" hidden>Exit camera</button><button id="fit" title="Frame all (Home)">Frame all</button></nav>
+<div id="empty"><h1>Arpeegee - GLB Editor</h1>Drop GLBs here with any external textures</div>
+<footer hidden><button id="timelineGrip" aria-label="Fold timeline" title="Fold timeline · Click or drag down" aria-expanded="true" aria-controls="playback"></button><div id="playbackClip"><div class="bar" id="playback"><select id="asset" aria-label="Animated file"></select><input class="search" id="clipSearch" type="search" placeholder="Find clip…" aria-label="Search animations" hidden><select id="clips" aria-label="Animation"></select>
+<button id="play" title="Play / Pause (Space)"></button><button id="stop" title="Stop and rewind"></button><button id="loop" title="Loop"></button><button id="ping" title="Ping-pong">↔ Ping-pong</button><span id="clock"></span></div></div>
+<input id="time" type="range" min="0" step="any" value="0" aria-label="Time in seconds"></footer>
+<div id="sceneStats" role="group" aria-label="Visible scene statistics"><span>Triangles <b>0</b></span><span>Objects <b>0</b></span><span>Materials <b>0</b></span><span>Instances <b>0</b></span></div>
+<div id="keyCast"  aria-hidden="true"></div><div class="keyStrip" id="viewKeys"></div><div id="hint"></div><div role="status" id="status"></div>
+<div id="help" hidden><label><input id="showKeys" type="checkbox" checked> Show keystrokes</label><br>Ctrl / Cmd + Z · Undo &nbsp; Shift + Ctrl / Cmd + Z · Redo<br><strong>Viewport</strong><br><label><input id="trackpad" type="checkbox"> Trackpad · two-finger orbit, Shift pan, pinch zoom</label><br>Middle drag · Orbit<br>Shift + middle drag · Pan<br>Wheel / Ctrl + middle drag · Zoom<br>Home · Frame all &nbsp; / &nbsp; Numpad . · Frame selection<br>Numpad 1 / 3 / 7 · Front / Right / Top<br>Ctrl · Opposite view &nbsp; / &nbsp; 5 · Orthographic<br>Numpad 2 / 4 / 6 / 8 · Orbit &nbsp; / &nbsp; 0 · Camera<br><strong>Selection</strong><br>G / R / S · Move / Rotate / Scale<br>X / Y / Z · Axis &nbsp; / &nbsp; Shift · Precision<br>Click / Enter · Apply &nbsp; / &nbsp; Right click / Esc · Cancel<br>Shift-click · Multi-select for materials<br>Node editor · A select all · G move · Shift D duplicate · X delete<br>Ctrl + Shift + click · Preview / cycle outputs · Esc to exit<br>Shift + A · Search nodes · Alt + drag header to detach<br>Drag a ramp, mix or transform onto a compatible wire to insert<br>Ctrl + right drag · Cut wires · Click wire then Delete to disconnect<br>Drag empty space to box-select · Esc cancels<br>Shift adds · Ctrl subtracts · Drag headers to move<br>Middle drag to pan, wheel to zoom, Home to frame<br>Drag folders to reorder · Space to play or pause</div>
+</div>
+<div id="shaderDock">
+<div id="shaderPicker">
+<button id="pickMaterial" aria-label="Switch shader material" aria-haspopup="listbox" aria-controls="shaderOptions" aria-expanded="false" disabled><i></i><span>Material</span> ▾</button>
+<button id="pinMaterial" aria-label="Pin material" aria-pressed="false" disabled><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M7 3h10v2l-2 1v5l3 3v2H6v-2l3-3V6L7 5Z"/><path d="M12 16v6"/></svg></button>
+<div id="shaderMenu" hidden><input id="shaderSearch" type="search" role="combobox" aria-label="Search shader materials" placeholder="Search materials…" autocomplete="off" aria-controls="shaderOptions" aria-expanded="false"><div id="shaderOptions" role="listbox" aria-label="Shader materials"></div></div>
+</div>
+<label id="slotControl"><span>Slot 0 / 0</span><select id="materialSlots" aria-label="Object material slots" disabled></select></label>
+<details id="nodes"><summary id="nodeGrip" aria-label="Shader Editor" title="Shader Editor · Click to toggle · Drag to resize · Right-click for tools" aria-controls="workspace"><span><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 5h3q2 0 2 3v4q0 3 2 3M7 15h2q2 0 2-3V8q0-3 3-3"/><rect x="1" y="2" width="6" height="6" rx="1"/><rect x="1" y="12" width="6" height="6" rx="1"/><rect x="14" y="2" width="5" height="6" rx="1"/><rect x="14" y="12" width="5" height="6" rx="1"/></svg>Shader Editor</span></summary>
+<div id="nodeBar" hidden><button id="frameNodes" title="Home · Frame all nodes. Middle drag to pan, wheel to zoom">Frame nodes</button><button id="newNode">＋ Material</button><button id="useNode">Apply material</button><button data-add="image">＋ Texture</button><button data-add="colour">＋ Colour</button><button data-add="noise">＋ Noise</button><button data-add="uv">＋ UV</button><button data-add="transform">＋ Transform</button><button data-add="ramp">＋ Colour Ramp</button><button data-add="mix">＋ Mix</button><button data-add="math">＋ Math</button><button data-add="range">＋ Map Range</button><button data-add="separate">＋ Separate RGB</button><button data-add="combine">＋ Combine RGB</button><button data-add="blend" title="Noise → Colour Ramp → Mix → Base color">Noise blend</button></div><div id="nodeFeedback"><button id="endPreview" hidden title="Restore material · Esc"></button><span id="nodeHint"></span></div>
+<div id="workspace"><div id="graph"></div><span id="nodeName"></span></div><div class="keyStrip" id="nodeKeys"></div></details></div></main>
+<aside id="inspector">
+<header><button id="properties" class="on">Properties</button><button id="materials">Materials</button></header>
+<div id="fields"></div></aside><script type="module">
+if (location.protocol !== 'file:') import('/src/main.js').catch(loadError)
+</script></body></html>

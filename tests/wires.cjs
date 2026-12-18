@@ -1,0 +1,70 @@
+const {chromium}=require('playwright-core')
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const {pathToFileURL}=require('node:url')
+;(async()=>{
+ const b=await chromium.launch({channel:'chrome'})
+ try{
+ for(const mode of ['auto','webgl']){
+ const p=await b.newPage({viewport:{width:1480,height:940}})
+ p.setDefaultTimeout(7500)
+ const errors=[]
+ p.on('pageerror',e=>{errors.push(e.message);console.log(e.message.slice(0,250))})
+ p.on('console',m=>{if(['warning','error'].includes(m.type())){console.log(m.text().slice(0,350));if(m.type()==='error')errors.push(m.text().slice(0,150))}})
+ await p.goto(mode==='auto'?'http://127.0.0.1:4297/':pathToFileURL(process.cwd()+'/index.html').href+'?webgl')
+ await p.setInputFiles('#files',process.argv[2])
+ await p.click('#timelineGrip');await p.click('#stop')
+ await p.click('.folder span')
+ await p.click('summary')
+ await p.click('#nodeGrip',{button:'right'})
+ await p.waitForSelector('.image')
+ const shot=async label=>{await p.waitForTimeout(550);return p.screenshot({path:'/tmp/graph-'+mode+label+'.png',clip:{x:400,y:65,width:680,height:350}})}
+ await p.screenshot({path:'/tmp/graph-full.png'})
+ await p.click('.matRow.sel button')
+ await p.waitForSelector('.matUser')
+ await p.click('.removeMat')
+ await p.getByText('Undo removal',{exact:false}).click()
+ await p.click('#fields .actions button:first-child')
+ await p.click('#useNode')
+ const add=kind=>p.click('[data-add="'+kind+'"]')
+ const link=async(from,to)=>{await p.click('.'+from+' .output');await p.click(to)}
+ const dest=key=>'[data-key="'+key+'"] .input'
+ await add('noise')
+ await add('uv')
+ await link('uv','.noise .input')
+ await link('noise',dest('color'))
+ await link('noise',dest('roughness'))
+ const point=key=>p.locator('#graph path').evaluateAll((paths,key)=>{
+  const path=paths.find(p=>key==='uv'?p.edge.from.type==='uv':p.edge.dest===key)
+  const pt=path.getPointAtLength(path.getTotalLength()/2).matrixTransform(path.getScreenCTM())
+  return [pt.x,pt.y]
+ },key)
+ const count=async n=>assert.equal(await p.locator('#graph path').count(),n)
+ await count(3)
+ await p.mouse.click(...await point('uv'))
+ assert(await p.isVisible('.selectedWire'))
+ await p.keyboard.press('Delete')
+ await count(2)
+ assert.equal(await p.locator('.block').count(),3)
+ const [x,y]=await point('color')
+ const [,bottom]=await point('roughness')
+ for(const cancel of [true,false]){
+  await p.keyboard.down('Control')
+  await p.mouse.move(x,y-18)
+  await p.mouse.down({button:'right'})
+  await p.mouse.move(x,bottom+20,{steps:10})
+  assert.equal(await p.locator('.cutWire').count(),2)
+  if(cancel)await p.keyboard.press('Escape')
+  await p.mouse.up({button:'right'})
+  await p.keyboard.up('Control')
+  await count(cancel?2:0)
+  assert.equal(await p.locator('.block').count(),3)
+  assert(!await p.isVisible('#wireStroke'))
+ }
+ console.log(await p.innerText('#api'))
+ assert.deepEqual(errors,[])
+ console.log(mode,'passed')
+ await p.close()
+ }
+ }finally{await b.close()}
+})()

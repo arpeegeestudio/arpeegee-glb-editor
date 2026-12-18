@@ -1,0 +1,142 @@
+const {chromium}=require('playwright-core')
+const assert=require('node:assert/strict')
+const {pathToFileURL}=require('node:url')
+;(async()=>{
+ const b=await chromium.launch({channel:'chrome'})
+ try{
+ for(const mode of ['auto','webgl']){
+ const p=await b.newPage({viewport:{width:1450,height:950}})
+ p.setDefaultTimeout(5000)
+ const errors=[]
+ p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
+ await p.goto(mode==='auto'?'http://127.0.0.1:4297/':pathToFileURL(process.cwd()+'/index.html').href+'?webgl')
+ const bytes=Buffer.from(new Float32Array([-.8,-.8,0,.8,-.8,0,.8,.8,0,-.8,-.8,0,.8,.8,0,-.8,.8,0]).buffer)
+ const pair={
+  asset:{version:'2.0'},scene:0,scenes:[{nodes:[0,1]}],
+  nodes:[{name:'Left',mesh:0,translation:[-1.2,0,0]},{name:'Right',mesh:1,translation:[1.2,0,0]}],
+  meshes:[0,1].map(material=>({primitives:[{attributes:{POSITION:0},material}]})),
+  materials:['Copper','Ocean'].map((name,i)=>({name,doubleSided:true,pbrMetallicRoughness:{baseColorFactor:i?[0,0,1,1]:[1,0,0,1]}})),
+  accessors:[{bufferView:0,componentType:5126,count:6,type:'VEC3',min:[-.8,-.8,0],max:[.8,.8,0]}],
+  bufferViews:[{buffer:0,byteLength:bytes.length}],
+  buffers:[{byteLength:bytes.length,uri:'data:application/octet-stream;base64,'+bytes.toString('base64')}]
+ }
+ await p.setInputFiles('#files',{name:'Pair.gltf',mimeType:'model/gltf+json',buffer:Buffer.from(JSON.stringify(pair))})
+ await p.waitForSelector('.folder')
+ await p.click('#nodeGrip')
+ await p.focus('canvas')
+ await p.keyboard.press('Numpad1')
+ await p.keyboard.press('Home')
+ await p.waitForTimeout(300)
+ const name=()=>p.textContent('#nodeName')
+ async function pick(sign,shift=false){
+  const r=await p.locator('canvas').first().boundingBox()
+  if(shift)await p.keyboard.down('Shift')
+  await p.mouse.click(r.x+r.width/2+sign*r.height*.16,r.y+r.height*.56)
+  if(shift)await p.keyboard.up('Shift')
+  const rows=await p.locator(".row.sel").allInnerTexts()
+  const left=sign<0&&(!shift||rows.length===2)
+  assert(rows.some(row=>row.includes(left?"Left":"Right")))
+  assert.equal(await name(),left?'Copper':'Ocean')
+  assert.equal(await p.innerText('#pickMaterial span'),await name())
+  if(await p.isVisible('#workspace'))await checkGraph(left)
+ }
+ async function checkGraph(left){
+  const field=p.locator('[aria-label="Node Base color"]')
+  assert.equal(await field.inputValue(),left?'#ff0000':'#0000ff')
+  const box=await p.locator('#graph .block').first().boundingBox()
+  const w=await p.locator('#workspace').boundingBox()
+  assert(box.x>=w.x-1&&box.x+box.width<=w.x+w.width+1&&box.y>=w.y-1&&box.y+box.height<=w.y+w.height+1)
+ }
+ await pick(-1)
+ await p.click('#pinMaterial')
+ assert.equal(await p.getAttribute('#pinMaterial','aria-pressed'),'true')
+ const canvas=await p.locator('canvas').first().boundingBox()
+ await p.mouse.click(canvas.x+canvas.width/2+canvas.height*.16,canvas.y+canvas.height*.56)
+ assert.match(await p.innerText('.row.sel'),/Right/)
+ assert.equal(await name(),'Copper')
+ await checkGraph(true)
+ assert.match(await p.innerText('#materialSlots option:checked'),/Ocean/)
+ await p.click('#pinMaterial')
+ assert.equal(await name(),'Ocean')
+ await checkGraph(false)
+ await pick(-1)
+ const w=await p.locator('#workspace').boundingBox()
+ await p.mouse.move(w.x+20,w.y+75)
+ await p.mouse.down({button:'middle'})
+ await p.mouse.move(w.x+w.width-20,w.y+75)
+ await p.mouse.up({button:'middle'})
+ await p.click('#nodeGrip')
+ await pick(1)
+ await pick(-1)
+ await p.click('#nodeGrip')
+ await p.waitForSelector('#graph .block')
+ await checkGraph(true)
+ await p.click('#pickMaterial')
+ await p.fill('#shaderSearch','Ocean')
+ await p.keyboard.press('Enter')
+ assert.equal(await name(),'Ocean')
+ await pick(-1)
+ await p.click('#fields .actions button:first-child')
+ const draft=await name()
+ await pick(1)
+ await p.click('#rightToggle')
+ await pick(-1,true)
+ assert.equal(await p.locator('.row.sel').count(),2)
+ await pick(-1,true)
+ assert.equal(await name(),'Ocean')
+ await p.click('#pickMaterial')
+ assert((await p.innerText('#shaderOptions')).includes(draft))
+ await p.keyboard.press('Escape')
+ // One glTF mesh with two primitives, each using its own material.
+ pair.scenes[0].nodes=[0]
+ pair.nodes=[{name:'Both',mesh:0}]
+ pair.meshes=[{primitives:pair.meshes.map(m=>m.primitives[0])}]
+ await p.setInputFiles('#files',{name:'Slots.gltf',mimeType:'model/gltf+json',buffer:Buffer.from(JSON.stringify(pair))})
+ await p.locator('.folder[title="Slots.gltf"] span').click()
+ const slot='#materialSlots'
+ assert.equal(await p.locator(slot+' option').count(),2)
+ await p.selectOption(slot,'0')
+ assert.equal(await name(),'Copper')
+ await p.click('#pinMaterial')
+ await p.selectOption(slot,'1')
+ assert.equal(await name(),'Ocean')
+ assert.equal(await p.getAttribute('#pinMaterial','aria-pressed'),'true')
+ await p.click('#pinMaterial')
+ await p.locator('.folder[title="Slots.gltf"] button').first().click()
+ await p.locator('.row[title="Both"] span').click()
+ assert.equal(await p.locator(slot+' option').count(),2)
+ await p.locator('.row[title="Both"] button').first().click()
+ const children=p.locator('#tree .row')
+ await children.last().locator('span').click()
+ assert.equal(await p.locator(slot+' option').count(),2)
+ assert.equal(await p.inputValue(slot),'1')
+ await p.selectOption(slot,'0')
+ assert.equal(await name(),'Copper')
+ await checkGraph(true)
+ // Last primitive is selected, but the menu points at its first sibling.
+ await p.click('#nodeGrip',{button:'right'})
+ await p.click('#newNode')
+ const replacement=await name()
+ const names=()=>p.locator(slot+' option').allTextContents()
+ const original=['1 · Copper','2 · Ocean']
+ const changed=['1 · '+replacement,'2 · Ocean']
+ await p.click('#useNode')
+ assert.deepEqual(await names(),changed)
+ await p.keyboard.press('Control+z')
+ assert.deepEqual(await names(),original)
+ await p.keyboard.press('Control+Shift+z')
+ assert.deepEqual(await names(),changed)
+ await p.locator('.row[title="Both"] span').click()
+ await p.selectOption(slot,'1')
+ await p.click('#rightToggle')
+ await p.click('#materials')
+ await p.click('#fields .actions button:first-child')
+ const second=await name()
+ await p.click('#fields .actions button:last-child')
+ assert.deepEqual(await names(),[changed[0],'2 · '+second])
+ assert.deepEqual(errors,[])
+ console.log(mode,'passed')
+ await p.close()
+ }
+ }finally{await b.close()}
+})()
